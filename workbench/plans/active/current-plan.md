@@ -1,5 +1,57 @@
 # Current Plan / Status
 
+## Status Snapshot (2026-11-28, caipe: jenkins-ci-ops/kubernetes-ops/observability-ops committed + chart-wired; not pushed)
+
+**Context**: continuing `/Users/alpesh/.claude/plans/glistening-cooking-aho.md`'s "CAIPE
+infra-control agents" plan after the KendraFabric/OpenBao/SPIRE portion (in `~/Software/infra`,
+see that repo's own plan doc) reached a stopping point this session.
+
+- Recovered `jenkins_ci_ops`/`observability_ops` source from `git stash@{0}` ("infra-ops-mcp
+  untracked agents") via `git checkout stash@{0}^3 -- <paths>` — scoped to just those two
+  directories, leaving the newer `kubernetes_ops` (already on disk, untouched by the stash
+  restore) alone. Stash left un-dropped as a safety net, not yet confirmed redundant.
+- Fixed two real bugs surfaced while verifying: `jenkins_ci_ops/tools/keyvault_ops.py` ruff F541
+  (stray `f`-prefix, no placeholders); `observability_ops/pyproject.toml` dev deps declared under
+  legacy `[project.optional-dependencies]` instead of PEP 735 `[dependency-groups]` (the shared
+  `mcp-common.mk`'s `uv sync --all-groups` never synced them, so `make test` silently never
+  installed pytest/ruff there).
+- Wired all three new/newly-committed agents into `charts/ai-platform-engineering` via
+  `scripts/add-new-agent-helm-chart.py`, scoped to just these 3 servers (its own `main()` has no
+  CLI args and processes every untracked `mcp/` dir otherwise — ran via a thin importer-wrapper
+  script calling its functions directly). Chart version `0.5.68` -> `0.5.69`.
+- Background Explore-subagent audit confirmed all 4 existing Azure agents' write tools
+  (`power_on`/`power_off`, `cost_set_budget_alert`, `cluster_scale_node_pool`) are real `az`
+  CLI implementations with `confirm=True` guards, no stubs — plan's step 4 satisfied, nothing to
+  fix.
+- Committed in 4 pieces on `main` (no push yet — awaiting go-ahead):
+  1. `4a9089ea8` `feat(jenkins-ci-ops): add Jenkins CI Ops MCP agent`
+  2. `e348aacfe` `feat(observability-ops): add Observability Ops MCP agent`
+  3. `e506c8998` `feat(kubernetes-ops): add Kubernetes Ops MCP agent`
+  4. `0da5ca448` `feat(charts): wire jenkins-ci-ops, kubernetes-ops, observability-ops`
+  - All 4 carry `Signed-off-by: Alpesh Doshi <alpesh.doshi@kendralabs.com>` (the DCO identity
+    this user has used throughout this repo's history, not invented for this commit) plus Claude
+    attribution trailers.
+- Deliberately **skipped**: `.env.example` entries for the 3 new agents — no other Azure-family
+  agent (`azure_power_ops` etc.) has them either, so adding them just for these 3 would be
+  inconsistent with the established repo convention, not an oversight.
+
+### Outstanding
+- **Push decision pending** — commits above are local-only on `main`.
+- Verification steps requiring Docker/a live cluster from the plan's own verification section
+  were not performed (no Docker binary in this environment; no live Jenkins/K8s/SigNoz backend
+  call made from the new servers) — only `docker-compose` CLI config-render + a clean-startup
+  smoke check were substituted.
+- `git stash@{0}` ("infra-ops-mcp untracked agents") still present — not yet confirmed safe to
+  drop now that its contents are committed.
+- Other untouched working-tree items, left alone as out of scope for this round: two modified
+  `docs/docs/specs/2026-05-20-openbao-credential-exchange/*.md` files, and untracked
+  `docs/docs/integrations/kendra-fabric-azure.md` / `fake-bin/` / `integrations/kendra-fabric/` /
+  `start-caipe.sh` / `test-login.mjs` (the last few are known personal local-dev scratch per the
+  2026-11-23n snapshot below).
+- From the plan's KendraFabric half (tracked in `~/Software/infra`, not this repo): real fabric
+  container images were never built/pushed, so end-to-end verification (agent-engine `/healthz`,
+  backend `/health`, a row in `fabric.inference_spans`, real Keycloak login) remains deferred.
+
 ## Status Snapshot (2026-11-23n, caipe: working-tree repair + OpenBao/infra-agent commits pushed)
 
 **What happened**: `/Users/alpesh/Software/caipe` was discovered to have 276
