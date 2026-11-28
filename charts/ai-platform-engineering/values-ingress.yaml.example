@@ -68,3 +68,29 @@ mcp-jira:
       # - secretName: mcp-jira-tls
       #   hosts:
       #     - mcp-jira.local
+mcp-jenkins_ci_ops:
+  ingress:
+    hosts: []
+      #  - mcp-jenkins_ci_ops.local
+    tls: []
+      # - secretName: mcp-jenkins_ci_ops-tls
+      #   hosts:
+      #     - mcp-jenkins_ci_ops.local
+
+mcp-kubernetes_ops:
+  ingress:
+    hosts: []
+      #  - mcp-kubernetes_ops.local
+    tls: []
+      # - secretName: mcp-kubernetes_ops-tls
+      #   hosts:
+      #     - mcp-kubernetes_ops.local
+
+mcp-observability_ops:
+  ingress:
+    hosts: []
+      #  - mcp-observability_ops.local
+    tls: []
+      # - secretName: mcp-observability_ops-tls
+      #   hosts:
+      #     - mcp-observability_ops.local

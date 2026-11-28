@@ -1558,3 +1558,42 @@ rag-stack:
 
   milvus:
     enabled: true
+
+mcp-jenkins_ci_ops:
+  enabled: false
+  nameOverride: "mcp-jenkins_ci_ops"
+  image:
+    repository: "ghcr.io/cnoe-io/mcp-jenkins_ci_ops"
+  mcp:
+    image:
+      repository: "ghcr.io/cnoe-io/mcp-jenkins_ci_ops"
+      tag: ""
+      pullPolicy: "IfNotPresent"
+    mode: "http"
+    port: 8000
+
+mcp-kubernetes_ops:
+  enabled: false
+  nameOverride: "mcp-kubernetes_ops"
+  image:
+    repository: "ghcr.io/cnoe-io/mcp-kubernetes_ops"
+  mcp:
+    image:
+      repository: "ghcr.io/cnoe-io/mcp-kubernetes_ops"
+      tag: ""
+      pullPolicy: "IfNotPresent"
+    mode: "http"
+    port: 8000
+
+mcp-observability_ops:
+  enabled: false
+  nameOverride: "mcp-observability_ops"
+  image:
+    repository: "ghcr.io/cnoe-io/mcp-observability_ops"
+  mcp:
+    image:
+      repository: "ghcr.io/cnoe-io/mcp-observability_ops"
+      tag: ""
+      pullPolicy: "IfNotPresent"
+    mode: "http"
+    port: 8000
