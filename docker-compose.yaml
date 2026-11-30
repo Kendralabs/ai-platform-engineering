@@ -601,6 +601,12 @@ services:
       - OBSERVABILITY_OPS_AKS_RESOURCE_GROUP=${OBSERVABILITY_OPS_AKS_RESOURCE_GROUP:-}
       - OBSERVABILITY_OPS_AKS_CLUSTER_NAME=${OBSERVABILITY_OPS_AKS_CLUSTER_NAME:-}
       - OBSERVABILITY_OPS_AZ_TIMEOUT=${OBSERVABILITY_OPS_AZ_TIMEOUT:-120}
+      # The SigNoz instance this agent talks to may sit behind Cloudflare
+      # Access (true for the Kendra Platform deployment) - a reachable
+      # SIGNOZ_QUERY_SERVICE_URL alone isn't enough without these. See
+      # tools/signoz_client.py's `_auth_headers()`.
+      - CF_ACCESS_CLIENT_ID=${OBSERVABILITY_OPS_CF_ACCESS_CLIENT_ID:-}
+      - CF_ACCESS_CLIENT_SECRET=${OBSERVABILITY_OPS_CF_ACCESS_CLIENT_SECRET:-}
       # Opt-in: resolve ARM_CLIENT_SECRET/CLICKHOUSE_PASSWORD from CAIPE's
       # OpenBao-backed credential-exchange API instead of the plain env
       # vars above. Requires a service-account Keycloak client provisioned
