@@ -14,10 +14,10 @@ dependencies = [
   "pydantic==2.12.5",
   "mcp==1.30.0",
   "mcp-agent-auth", # gitleaks:allow - package name, not a credential
-  "fastmcp==3.2.4",
+  "fastmcp==3.4.10",
   "pyyaml==6.0.3",
   "typing-extensions==4.15.0",
-  "cryptography==49.0.0",
+  "cryptography==50.0.2",
 ]
 
 [tool.uv]

@@ -13,7 +13,7 @@ dependencies = [
   "pydantic==2.12.5",
   "mcp==1.30.0",
   "mcp-agent-auth", # gitleaks:allow - package name, not a credential
-  "fastmcp==3.2.4",
+  "fastmcp==3.4.10",
   "python-dateutil==2.9.0.post0",
   "keyring==25.6.0",
   "typing-extensions==4.15.0",

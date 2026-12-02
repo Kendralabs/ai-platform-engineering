@@ -10,7 +10,12 @@ requires-python = ">=3.13, <4.0"
 dependencies = [
     "cymple==0.12.0",
     "neo4j==5.28.2",
-    "pydantic==2.11.9",
+    # Floor, not an exact pin: rag/server's own mcp==1.30.0 pin (added fixing
+    # GHSA-qx49-fqc8-xw99/CVE-2026-115563) requires pydantic>=2.12.0 on
+    # python_full_version>=3.14, which an exact ==2.11.9 pin here made
+    # unsatisfiable for that split even though it doesn't apply on the
+    # Python 3.13 this project actually runs on.
+    "pydantic>=2.11.9,<3.0.0",
     "redis==6.4.0",
     # Embedding providers - lightweight API-based (always included)
     "langchain-openai==1.2.1",

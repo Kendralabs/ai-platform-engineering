@@ -8,6 +8,16 @@ dependencies = [
     "uvicorn[standard]==0.34.2",
     "deepagents==0.6.4",
     "langchain-mcp-adapters==0.2.1",
+    # Pinned explicitly (not just left to langchain-mcp-adapters' own
+    # transitive range): without this, `uv lock --upgrade-package mcp` (done
+    # fixing GHSA-qx49-fqc8-xw99/CVE-2026-115563) jumps all the way to mcp
+    # 2.3.0 here, since nothing else in this project's dependency graph caps
+    # it below 2.0 the way something elsewhere in the root project's larger
+    # graph does. Matches the exact pin every MCP agent under
+    # ai_platform_engineering/mcp/*/pyproject.toml already uses, rather than
+    # accepting an unreviewed major-version SDK bump as a side effect of a
+    # security patch.
+    "mcp==1.30.0",
     "langgraph-checkpoint-mongodb==0.5.1",
     "cnoe-agent-utils==0.4.1",
     "pymongo==4.18.3",

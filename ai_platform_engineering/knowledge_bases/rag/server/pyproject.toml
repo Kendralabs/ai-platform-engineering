@@ -23,7 +23,13 @@ dependencies = [
     # Web framework
     "fastapi[standard]==0.135.3",
     "uvicorn==0.37.0",
-    "fastmcp==3.2.4",
+    "fastmcp==3.4.10",
+    # Pinned explicitly: fastmcp's own bundled mcp dependency resolves to
+    # 1.27.2 here on its own, which still leaves GHSA-qx49-fqc8-xw99
+    # (CVE-2026-115563, OAuth client credential leak, fix>=1.30.0) open.
+    # Matches the pin every MCP agent under ai_platform_engineering/mcp/*
+    # already carries.
+    "mcp==1.30.0",
     # HTTP clients
     "aiohttp==3.14.4",
     "aiohttp-retry==2.9.1",
