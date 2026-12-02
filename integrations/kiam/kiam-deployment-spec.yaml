@@ -1,0 +1,297 @@
+# ==============================================================================
+# KIAM Authoritative Deployment Specification
+# ==============================================================================
+# This specification is maintained in the KIAM monorepo as the authoritative
+# source of truth for service topology, ports, health probes, resource envelopes,
+# environment variables, secret contracts, and GitOps parameters.
+#
+# Centralized deployment consumption:
+# - kendrainfra (charts/kiam, envs/{dev,staging,prod}/apps/kiam):
+#     Consumes this spec to render Helm templates and ArgoCD Application overlays.
+# - CAIPE (ai_platform_engineering):
+#     Consumes this spec to audit, orchestrate, and validate runtime deployments.
+# ==============================================================================
+
+version: "1.0.0"
+component: "kiam"
+description: "Kendra Identity & Access Management Platform"
+maintainers:
+  - "platform-team@kendralabs.com"
+  - "alpesh.doshi@kendralabs.com"
+
+# ------------------------------------------------------------------------------
+# 1. Container Images & Build Contracts
+# ------------------------------------------------------------------------------
+images:
+  registry: "kendrakendralabsacr.azurecr.io"
+  tagStrategy: "git-${GIT_COMMIT_SHORT}"
+  components:
+    backend:
+      repository: "kendrakendralabsacr.azurecr.io/kiam-backend"
+      dockerfile: "apps/backend/Dockerfile"
+      buildContext: "."
+      description: "KIAM Core TypeScript/Express API, ReBAC OpenFGA client, and admin engine"
+    backendPython:
+      repository: "kendrakendralabsacr.azurecr.io/kiam-backend-python"
+      dockerfile: "apps/backend-python/Dockerfile"
+      buildContext: "apps/backend-python"
+      description: "KIAM Python agent attestation, ML security, and token policy service"
+    keycloak:
+      repository: "kendrakendralabsacr.azurecr.io/kiam-keycloak"
+      dockerfile: "keycloak/Dockerfile"
+      buildContext: "keycloak"
+      description: "Customized Keycloak 22.0.5 Identity Provider with Kendra realm and Kendra login themes"
+    frontend:
+      repository: "kendrakendralabsacr.azurecr.io/kiam-frontend"
+      dockerfile: "apps/frontend/Dockerfile"
+      buildContext: "."
+      description: "React 19 / Vite management console and onboarding application"
+
+# ------------------------------------------------------------------------------
+# 2. Service Definitions, Ports, & Probes
+# ------------------------------------------------------------------------------
+services:
+  kiam-backend:
+    serviceType: "ClusterIP"
+    port: 5190
+    targetPort: 5190
+    protocol: "TCP"
+    healthCheck:
+      liveness:
+        path: "/health"
+        port: 5190
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      readiness:
+        path: "/health"
+        port: 5190
+        initialDelaySeconds: 10
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+    probes:
+      openMetrics: "/metrics"
+    environmentVariables:
+      required:
+        - name: "PORT"
+          default: "5190"
+        - name: "NODE_ENV"
+          default: "production"
+        - name: "DATABASE_HOST"
+          description: "Postgres Flexible Server FQDN"
+        - name: "DATABASE_PORT"
+          default: "5432"
+        - name: "DATABASE_NAME"
+          default: "kiam_ums"
+        - name: "DATABASE_SSL_MODE"
+          default: "require"
+          note: "Mandatory on Azure PostgreSQL Flexible Server to avoid pg_hba.conf plaintext rejection"
+        - name: "KEYCLOAK_URL"
+          description: "Internal cluster Service URL: http://kiam-keycloak:8080"
+        - name: "KEYCLOAK_REALM"
+          default: "kiam"
+          note: "Dynamically evaluated in backend; maps to 'kendra' in Azure environments"
+      optional:
+        - name: "CORS_ORIGIN"
+          default: "https://app.kendralabs.com"
+        - name: "OPENFGA_API_URL"
+          default: "http://openfga:8080"
+        - name: "OPENBAO_ADDR"
+          default: "http://openbao.core.svc.cluster.local:8200"
+        - name: "OPA_URL"
+          default: "http://opa.core.svc.cluster.local:8181"
+        - name: "OTEL_EXPORTER_OTLP_ENDPOINT"
+          default: "http://otel-collector.observability:4318"
+        - name: "KIAM_DELEGATION_REVOKE_CLIENTS"
+          default: "kacp-kiam"
+          note: "Comma-separated service client IDs permitted to revoke delegation grants during freeze cascades"
+        - name: "KIAM_OBO_REQUIRE_DPOP"
+          default: "false"
+          note: "Require RFC 9449 DPoP proof on all POST /api/v2/obo/exchange calls (bound cnf.jkt inputs always require DPoP)"
+
+  kiam-backend-python:
+    serviceType: "ClusterIP"
+    port: 5191
+    targetPort: 5191
+    protocol: "TCP"
+    healthCheck:
+      liveness:
+        path: "/healthz"
+        port: 5191
+        initialDelaySeconds: 20
+        periodSeconds: 10
+      readiness:
+        path: "/healthz"
+        port: 5191
+        initialDelaySeconds: 10
+        periodSeconds: 5
+    environmentVariables:
+      required:
+        - name: "PORT"
+          default: "5191"
+        - name: "DATABASE_HOST"
+          description: "Postgres Flexible Server FQDN"
+        - name: "MOCK_AUTH"
+          default: "False"
+
+  kiam-keycloak:
+    serviceType: "ClusterIP"
+    port: 8080
+    targetPort: 8080
+    protocol: "TCP"
+    exposurePolicy:
+      publicIngress: false
+      cloudflaredTunnel: false
+      decisionDate: "2026-11-23"
+      rationale: "Deliberately kept private; management via kubectl port-forward or internal mesh"
+      stableHostname: "https://login.kendralabs.com"
+    healthCheck:
+      liveness:
+        path: "/health/live"
+        port: 9000
+        initialDelaySeconds: 60
+        periodSeconds: 15
+      readiness:
+        path: "/health/ready"
+        port: 9000
+        initialDelaySeconds: 40
+        periodSeconds: 10
+    environmentVariables:
+      required:
+        - name: "KC_DB"
+          default: "postgres"
+        - name: "KC_DB_URL_HOST"
+          description: "Postgres Flexible Server FQDN"
+        - name: "KC_DB_URL_DATABASE"
+          default: "kiam_ums"
+        - name: "KC_HTTP_ENABLED"
+          default: "true"
+        - name: "KC_HOSTNAME_URL"
+          default: "https://login.kendralabs.com"
+        - name: "KEYCLOAK_ADMIN"
+          default: "admin"
+
+  kiam-frontend:
+    serviceType: "ClusterIP"
+    port: 8080
+    targetPort: 8080
+    protocol: "TCP"
+    healthCheck:
+      liveness:
+        path: "/"
+        port: 8080
+        initialDelaySeconds: 10
+        periodSeconds: 15
+      readiness:
+        path: "/"
+        port: 8080
+        initialDelaySeconds: 5
+        periodSeconds: 10
+    environmentVariables:
+      optional:
+        - name: "VITE_SHELL_ORIGIN"
+          description: "Strict parent origin for kiam:auth postMessage handoff when embedded in KACP shell"
+
+# ------------------------------------------------------------------------------
+# 3. Secret Contract (Azure Key Vault / CSI Driver)
+# ------------------------------------------------------------------------------
+secretsContract:
+  vaultName: "kendra-kendralabs-kv"
+  csiProviderClass: "kiam-key-vault-secrets"
+  workloadIdentity:
+    clientId: "88aeecff-fcf5-471c-89d7-1fb8774ee85e"
+    serviceAccount: "kendra-workload"
+    namespace: "core"
+  keys:
+    - secretName: "database-user"
+      envVar: "DATABASE_USER"
+      description: "PostgreSQL administrative user"
+    - secretName: "database-password"
+      envVar: "DATABASE_PASSWORD"
+      description: "PostgreSQL master password"
+    - secretName: "keycloak-admin-password"
+      envVar: "KEYCLOAK_ADMIN_PASSWORD"
+      description: "Keycloak root administrator password"
+    - secretName: "keycloak-client-secret"
+      envVar: "KEYCLOAK_CLIENT_SECRET"
+      description: "KIAM backend OIDC client secret for Keycloak authentication"
+    - secretName: "jwt-secret"
+      envVar: "JWT_SECRET"
+      description: "HMAC / Session token secret"
+    - secretName: "jwk-private-key"
+      envVar: "JWK_PRIVATE_KEY"
+      description: "RS256 Private key for AgentCard and Token Attestation signing"
+    - secretName: "openfga-preshared-key"
+      envVar: "OPENFGA_API_TOKEN"
+      description: "Bearer authentication token for OpenFGA authorization service"
+
+# ------------------------------------------------------------------------------
+# 4. Environment Envelopes & Sizing
+# ------------------------------------------------------------------------------
+environments:
+  dev:
+    cluster: "kendra-dev-aks"
+    resourceGroup: "kendra-dev-rg"
+    region: "eastus"
+    namespace: "dev"
+    replicas: 1
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+    valuesPath: "envs/dev/apps/kiam/values.yaml"
+    argoApplication: "apps/kiam/kiam-dev.yaml"
+
+  staging:
+    cluster: "kendra-kendralabs-aks"
+    resourceGroup: "kendra-kendralabs-rg"
+    region: "swedencentral"
+    namespace: "staging"
+    replicas: 1
+    resources:
+      requests:
+        cpu: "200m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "2Gi"
+    valuesPath: "envs/staging/apps/kiam/values.yaml"
+    argoApplication: "apps/kiam/kiam-staging.yaml"
+
+  prod:
+    cluster: "kendra-kendralabs-aks"
+    resourceGroup: "kendra-kendralabs-rg"
+    region: "swedencentral"
+    namespace: "core"
+    replicas: 2
+    podDisruptionBudget:
+      minAvailable: 1
+    antiAffinity: "preferredDuringSchedulingIgnoredDuringExecution"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+      limits:
+        cpu: "2000m"
+        memory: "4Gi"
+    valuesPath: "envs/prod/apps/kiam/values.yaml"
+    baseValuesPath: "charts/kiam/values-azure.yaml"
+    argoApplication: "apps/services/azure/core-kiam.yaml"
+
+# ------------------------------------------------------------------------------
+# 5. Database Schema Migration & Seeding Hook
+# ------------------------------------------------------------------------------
+databaseMigration:
+  helmHook: "post-install,post-upgrade"
+  hookWeight: 1
+  hookDeletePolicy: "before-hook-creation"
+  imageComponent: "backend"
+  command:
+    - "npx prisma migrate deploy"
+    - "node --import ./preload.js dist/scripts/seed-live-environment.js --non-interactive"
+  tlsRequirement: "Must append sslmode=require to DATABASE_URL for Azure Flexible Server"
