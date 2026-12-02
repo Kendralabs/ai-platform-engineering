@@ -1,5 +1,49 @@
 # Current Plan / Status
 
+## Status Snapshot (2026-12-02, later: 4 new critical npm alerts (cross-spawn, websocket-driver) fixed; committed, not pushed)
+
+**Context**: after pushing `977ce6ea0` (below), GitHub's rescan dropped the count 472->286 but
+surfaced **4 critical** alerts not present in the prior round's analysis — new advisories, not
+something the earlier fix missed: `cross-spawn` (GHSA-ghv9-86vm-4v8m, Windows command injection,
+fixed>=7.1.0) in `ui/package-lock.json`, `docs/package-lock.json`, and `.opencode/package-lock.json`
+(all resolved at 7.0.6); `websocket-driver` (GHSA-v36f-rjg3-3v46, DoS, fixed>=0.8.0) in
+`docs/package-lock.json` (resolved at 0.7.5).
+
+- Both packages are transitive-only everywhere they appear — fixed via each project's existing
+  `overrides` block pattern (same mechanism already used for `tinypool`/`proxy-addr`/`shell-quote`
+  in `docs/package.json` and `brace-expansion`/`postcss`/etc. in `ui/package.json`):
+  `cross-spawn: 7.1.0` added to `ui/package.json` and `docs/package.json`; `websocket-driver: 0.8.0`
+  added to `docs/package.json`.
+- `.opencode/` had **no `package.json` at all** — just a committed lockfile for the `opencode` CLI's
+  own plugin dependency (`@opencode-ai/plugin@1.3.17`). Created a minimal `package.json` (matching
+  the lockfile's existing root entry) with the `cross-spawn` override, since npm overrides only
+  apply from `package.json`, not the lockfile alone.
+- Relocked all three via `npm install --package-lock-only`; verified each resolved to the patched
+  version by grepping the lockfile directly (not just trusting "up to date" output). Diffs stayed
+  minimal — only the two packages + their own pinned sub-deps (`websocket-extensions` bumped
+  0.1.4->0.3.0 as part of `websocket-driver`'s own dependency) changed in each lockfile.
+- Verified via real builds, not just lockfile resolution: `ui/` — `npm run build` succeeded
+  cleanly (all routes compiled); `ui/`'s `npm run lint` showed the same pre-existing 9
+  `react-hooks/rules-of-hooks` errors in `auth-guard.tsx` documented in the 2026-11-23g/i snapshots
+  below, confirmed unrelated. `docs/` — `npm run build` hit a broken-link error
+  (`kiam-azure.md` -> `../../../integrations/kiam/CLOUD_INSTALLATION_AND_DEPENDENCIES.md`);
+  confirmed via `git stash` + rebuild on clean `main` that this exact error reproduces identically
+  pre-change — pre-existing (from the parallel-session KIAM docs sync), not a regression from this
+  fix.
+- Committed `1f01b546d` (6 files: 3x `package.json` create/edit + 3x `package-lock.json`) — staged
+  by exact path, left the unrelated pre-existing working-tree clutter (modified openbao-spec docs,
+  untracked `kendra-fabric-azure.md`/`fake-bin/`/`integrations/kendra-fabric/`/`start-caipe.sh`/
+  `test-login.mjs`) completely alone. **Not yet pushed** — awaiting explicit go-ahead per this
+  session's established pattern (push only on explicit user "push").
+
+### Outstanding
+- Push `1f01b546d` — offered, not yet confirmed.
+- The pre-existing `docs/` broken-link build error (`kiam-azure.md`) is a real, separate issue
+  (dangling reference to `integrations/kiam/CLOUD_INSTALLATION_AND_DEPENDENCIES.md` via a relative
+  path that doesn't resolve under Docusaurus's build) — not fixed, flagged here since it blocks a
+  clean `docs/` production build regardless of this round's changes.
+- Everything carried over from the 2026-12-02 snapshot immediately below, unchanged.
+
 ## Status Snapshot (2026-12-02, caipe: Dependabot remediation (7 packages, 36 dirs) pushed)
 
 **Context**: user asked to check, then fix, the 472 open Dependabot alerts GitHub surfaced on a
