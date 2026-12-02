@@ -83,11 +83,16 @@ RUN echo "https://packages.wolfi.dev/os" > /etc/apk/repositories && \
 
 # Install Azure CLI (opt-in: --build-arg INSTALL_AZ_CLI=true). Pure-Python
 # package installed via pip into its own venv, kept separate from the agent's
-# uv-managed venv on PATH so dependency pins never collide.
+# uv-managed venv on PATH so dependency pins never collide. Resolved via PATH
+# (below) rather than a /usr/local/bin symlink: on this host's storage driver,
+# a symlink created in the same RUN right after the pip install intermittently
+# can't resolve its target even though it's clearly on disk (visible to `ls`
+# moments earlier) - a build-time-only overlay visibility race. PATH lookups
+# happen at container runtime instead, after the layer is fully committed, so
+# they don't hit it.
 RUN if [ "$INSTALL_AZ_CLI" = "true" ]; then \
         python3.13 -m venv /opt/azure-cli && \
-        /opt/azure-cli/bin/pip install --no-cache-dir azure-cli && \
-        ln -sf /opt/azure-cli/bin/az /usr/local/bin/az; \
+        /opt/azure-cli/bin/pip install --no-cache-dir azure-cli; \
     fi
 
 # Install AWS CLI v2 (opt-in: --build-arg INSTALL_AWS_CLI=true)
@@ -124,7 +129,7 @@ RUN groupadd -r appuser && useradd -r -g appuser -u 1001 -m appuser
 # dependencies such as `../common/mcp-auth` still resolve at runtime. Keep the
 # venv outside /app so dev source mounts cannot hide installed dependencies.
 ENV UV_PROJECT_ENVIRONMENT=/opt/caipe-mcp-venvs/${AGENT_NAME} \
-    PATH="/opt/caipe-mcp-venvs/${AGENT_NAME}/bin:${PATH}" \
+    PATH="/opt/caipe-mcp-venvs/${AGENT_NAME}/bin:/opt/azure-cli/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     AGENT_NAME=${AGENT_NAME}
