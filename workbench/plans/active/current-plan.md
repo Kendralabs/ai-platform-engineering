@@ -1,5 +1,60 @@
 # Current Plan / Status
 
+## Status Snapshot (2026-12-02, caipe: Dependabot remediation (7 packages, 36 dirs) pushed)
+
+**Context**: user asked to check, then fix, the 472 open Dependabot alerts GitHub surfaced on a
+`git push` to `Kendralabs/ai-platform-engineering` (this round's own push, not a continuation of
+the 2026-11-23g/h/i/k critical/high rounds below, though it closes much of the same backlog).
+
+- Grouped alert instances by root package rather than fixing per-alert: 7 packages
+  (`cryptography`, `mcp`, `oauthlib`, `langgraph-sdk`, `fastmcp`, `opentelemetry-api`, `filelock`)
+  covered the bulk of the 165 high + relevant-medium alerts.
+- Bumped exact pins in `pyproject.toml` where Dependabot flagged a direct dependency
+  (`cryptography==49.0.0`->`50.0.2` in root + 3 files; `fastmcp==3.2.4`/`3.3.1`->`3.4.10` across
+  25 MCP agents), then `uv lock --upgrade-package <name>...` per directory — 36 directories' `uv.lock`
+  touched in total (root, all ~24 `ai_platform_engineering/mcp/*` agents, `dynamic_agents`,
+  `rag/{agent_ontology,common,ingestors,server}`, `scheduler`, `utils`, `integrations/{slack_bot,
+  webex_bot}`, `deploy/openfga/bridge`).
+- Two non-trivial side-fixes caught before committing (not just a clean `uv lock` trusted blindly):
+  - `dynamic_agents` had no direct `mcp` pin — the upgrade floated to an unreviewed major-version
+    jump (`mcp` 2.3.0). Added an explicit `mcp==1.30.0` pin instead, matching every `mcp/*` agent.
+  - `rag/server`'s new `mcp==1.30.0` pin conflicted with `rag/common`'s exact `pydantic==2.11.9`
+    pin on a hypothetical `python_full_version>=3.14` marker split uv still resolves against
+    (`requires-python=">=3.13,<4.0"`). Loosened `common`'s pin to a floor
+    (`pydantic>=2.11.9,<3.0.0`), relocked `common`+`server` (and defensively re-locked
+    `rag/ingestors`/`rag/agent_ontology`, both consumers of `common` — zero changes, confirmed
+    consistent).
+- Verified at runtime (not just lockfile resolution) in 4 representative directories spanning
+  different risk profiles — `mcp/common/mcp-auth`, `mcp/azure_power_ops` (including importing its
+  real `server.py` entrypoint), `dynamic_agents` (imports `langchain_mcp_adapters.
+  MultiServerMCPClient` against the new `mcp==1.30.0` pin), `rag/server` (`uv sync` + import
+  `fastmcp`/`mcp.server`/`mcp.client`/`common`, confirmed `pydantic` correctly stayed at 2.11.9 on
+  the real Python 3.13 env) — all passed cleanly, zero import failures.
+- Committed `977ce6ea0` (66 files: pyproject.toml + uv.lock pairs across the 36 directories).
+  User confirmed push; pushed to `origin` (`Kendralabs/ai-platform-engineering`) main only —
+  `aaa3c3782..977ce6ea0`.
+- **Documented, not fixed** (deliberate scope decisions, not oversights):
+  - `dynamic_agents`' `opentelemetry-api` stuck at 1.42.1 (target floor: 1.45.2) — a third-party
+    dependency (`cnoe-agent-utils==0.4.1`) exact-pins it there. Newer `cnoe-agent-utils` releases
+    exist (0.4.2-0.5.2) but bumping a third-party package's own minor/feature version is out of
+    scope for a security-patch pass, especially for a medium-severity DoS-only advisory.
+  - `transformers` (GHSA-x9r9-c232-4q39) has no upstream fix released yet — nothing to bump to.
+
+### Outstanding
+- Remaining Dependabot alerts not in this batch's scope: the broader set of non-targeted packages
+  from earlier analysis (`aiohttp`, `soupsieve`, `Twisted`, `node-forge`, `brace-expansion`,
+  `fast-uri`, `dompurify`, `langgraph`, etc.) — untriaged, not part of this round.
+- `dynamic_agents`' `opentelemetry-api` gap above — needs either a `cnoe-agent-utils` version bump
+  (0.4.2+, unreviewed) or formal acceptance as a known gap; no decision requested from the user yet.
+- `ai_platform_engineering/mcp/common/mcp-auth`'s own test suite (`pytest==9.0.3`) not run after
+  the `cryptography` bump — only a basic import check was done there.
+- The remaining ~32 of 36 touched directories (beyond the 4 spot-checked above) were not
+  individually import/test-verified, though all 36 resolved `uv.lock` cleanly with no errors.
+- Unrelated, pre-existing working-tree items left untouched this round (not part of this commit):
+  modified `docs/docs/specs/2026-05-20-openbao-credential-exchange/*.md`, untracked
+  `docs/docs/integrations/kendra-fabric-azure.md` / `fake-bin/` / `integrations/kendra-fabric/` /
+  `start-caipe.sh` / `test-login.mjs`.
+
 ## Status Snapshot (2026-11-28, caipe: jenkins-ci-ops/kubernetes-ops/observability-ops committed + chart-wired; not pushed)
 
 **Context**: continuing `/Users/alpesh/.claude/plans/glistening-cooking-aho.md`'s "CAIPE
