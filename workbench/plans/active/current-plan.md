@@ -1,5 +1,61 @@
 # Current Plan / Status
 
+## Status Snapshot (2026-12-03, caipe: remaining high-severity Dependabot batch fixed; committed, not pushed)
+
+**Context**: continuing the Dependabot remediation after the critical round (`6ad61a488`, pushed)
+cleared to 0 critical/280 total. User said "continue" with no further scoping, so triaged the
+remaining 137 open high-severity alerts by package count and fixed the ones with a clear,
+well-scoped path (left the genuinely unfixable/out-of-scope ones alone, same discipline as prior
+rounds).
+
+- **Python** (7 `uv.lock` relocks): `aiohttp`->3.14.5 (`rag/agent_ontology`, `rag/common`),
+  `dnspython`->2.9.2 + `soupsieve`->4.1.4 (root, `utils`, `dynamic_agents`, transitive via
+  beautifulsoup4), `pyasn1`->0.6.5 (`dynamic_agents`), `scrapy` 2.16.0->2.20.0 + `twisted`
+  26.4.0->26.10.0 (direct pins in `rag/ingestors`, cascading transitively into `rag/server` via
+  `a2a==0.44`), `protego`->0.7.0 (transitive via scrapy).
+  - Real verification step: `rag/ingestors`' pytest run showed 10 failures post-bump, including a
+    `twisted.internet._sslverify.ClientTLSOptions` `AttributeError`. Ran `git stash` to compare
+    against the pre-bump baseline — **identical 10 failures reproduce byte-for-byte on clean
+    main** — confirmed pre-existing, not a regression from the scrapy/twisted bump, before
+    committing.
+- **npm**: root `pnpm` 11.9.0->11.11.0 (a direct dependency of this repo's own root
+  `package.json`, odd but real — the pnpm CLI itself had a disclosed advisory). Root keeps both
+  `package-lock.json` and `yarn.lock` in sync as an established repo convention (commit
+  `9f5005a5f` precedent) — regenerated both (`yarn.lock` via `npx yarn install --ignore-engines`,
+  `NODE_AUTH_TOKEN=dummy` needed to satisfy `~/.npmrc`'s `@kendralabs` GitHub Packages config
+  parse, not actually used since no scoped deps exist at root). `zod`/`ws` alerts against
+  `yarn.lock` cleared as a side effect of the fresh regen (stale lockfile entries no longer
+  resolved).
+  - `.opencode/`: added `zod` override (4.1.8->4.6.6), same minimal-`package.json` pattern as the
+    prior round's `cross-spawn` fix.
+  - `ui/` and `docs/`: extended each project's existing `overrides` block to cover ~25 more
+    packages (`body-parser`, `brace-expansion` — all 3 major lines independently, `browserslist`,
+    `compression`, `fast-uri`, `follow-redirects`, `http-proxy-middleware`, `image-size`, `joi`,
+    `js-yaml` (bumped further), `launch-editor`, `nanoid`, `node-forge`, `postcss` (bumped
+    further), `source-map-js`, `svgo`, `webpack-dev-middleware`, `webpack-dev-server` (bumped
+    further), `websocket-driver` (bumped further past the prior critical-round fix — a newer
+    advisory), `ws`, `baseline-browser-mapping`, `colord`, `dompurify` (bumped further),
+    `fast-xml-parser`, `mermaid`, `postcss-selector-parser`, `qs`, `terser`). npm's override
+    validation rejected 3 of these (`dompurify`, `js-yaml`, `postcss`) until `ui/`'s own direct
+    dependency pins were bumped to match — required, not optional.
+- Verified both `ui/` and `docs/` `npm run build` cleanly (`docs/` hits the same pre-existing
+  `kiam-azure.md` broken-link error confirmed unrelated in the prior round).
+- Committed `fa5c17c69` (17 files). **Not yet pushed** — awaiting explicit go-ahead per this
+  session's established pattern.
+- **Left untouched, deliberately**: `transformers` (GHSA-x9r9-c232-4q39, no fix released —
+  unchanged from the prior round), `dynamic_agents`' `opentelemetry-api` gap (documented in
+  `977ce6ea0`, still unresolved pending a `cnoe-agent-utils` decision).
+
+### Outstanding
+- Push `fa5c17c69` — offered, not yet confirmed.
+- Remaining ~112 open high-severity alerts (lower-count packages not batched this round: `ws`
+  residuals, any npm packages beyond the ~25 covered, plus whatever GitHub's rescan still shows
+  after this push) — untriaged by this round, not started without further instruction.
+- ~108 medium / ~35 low alerts remain almost entirely untriaged — this round incidentally cleared
+  several medium-severity alerts sharing root packages with the high-severity batch (same
+  override bump fixes both), but no dedicated medium/low triage pass was done.
+- Everything carried over from the 2026-12-02 snapshots immediately below, unchanged.
+
 ## Status Snapshot (2026-12-02, later: 4 new critical npm alerts (cross-spawn, websocket-driver) fixed; committed, not pushed)
 
 **Context**: after pushing `977ce6ea0` (below), GitHub's rescan dropped the count 472->286 but
