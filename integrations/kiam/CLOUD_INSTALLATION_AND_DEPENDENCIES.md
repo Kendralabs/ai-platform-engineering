@@ -378,6 +378,59 @@ pnpm onboard:customer -- \
 | **`apps/backend/prisma/seed.ts`** | **NEVER IN CLOUD** | **Destructive** — deletes all rows across tables before seeding local demo fixtures. Local dev only! |
 | `seed-demo-hierarchy.ts` / `seed-7-layer-fleet.ts` / `seed-synthetic-data.ts` | **Demo / Sandbox only** | Populates synthetic agents, wallets, and demo orgs for demos/E2E tests. |
 
+### 4.4 Service Directory & Invitation Routes (Meridian / O3), User-Admin Client & Local Entitlement Seeding
+
+Downstream services such as **Meridian** call KIAM's dedicated service-to-service routes (distinct from the human-console `/v1/invitations` route, which only accepts `kiam`, `fabric`, and `valueflow` user tokens):
+
+- **Directory Service Routes** (`apps/backend/src/directory/serviceRoutes.ts`):
+  - `POST /v1/identity/directory/profiles` — `{ organisation_id, tenant_id, user_ids: string[<=100] }` → `200 { profiles: [{ user_id, display_name, email, status }] }`
+  - `POST /v1/identity/directory/search` — `{ organisation_id, tenant_id, q, limit? }` → `200 { users: [{ id, displayName, email, status }], next? }`
+- **Invitation Service Routes** (`apps/backend/src/routes/identityInvitations.routes.ts`):
+  - `POST /v1/identity/invitations` — `{ organisation_id, tenant_id, email, invited_by_user_id }` (KIAM role `member` only; no `roles` field) → `201` on creation, `200` if same client already owns a pending invite, `409 INVITATION_EXISTS` if another client/console owns one.
+  - `GET /v1/identity/invitations/:id?organisation_id=&tenant_id=` → `200 { id, status, user_id, accepted_at }` (scoped to calling client `azp`).
+  - `POST /v1/identity/invitations/:id/revoke?organisation_id=&tenant_id=` → `200 { id, status: "revoked" }` (scoped to calling client `azp`).
+
+#### 1. Calling Service Token & Allow-List Configuration
+- Callers must present a **`kendra` realm client-credentials token** (RS256 verified against `KIAM_ENTITLEMENTS_ISSUER`, `aud: "kiam"`, no `kendra_user_id` / person claims).
+- Allow-list the caller's `azp` on KIAM (`<client_id>=<component>`, comma-separated; unset allows nobody → `403 CLIENT_NOT_ALLOWED`):
+  ```ini
+  KIAM_DIRECTORY_CLIENTS=meridian-service=meridian
+  KIAM_INVITATION_CLIENTS=meridian-service=meridian
+  ```
+
+#### 2. KIAM User-Admin Client (`kiam-identity-admin`)
+KIAM's backend uses a dedicated service-account-only Keycloak client in realm `kendra` (`realm/README.md`, wired in `apps/backend/src/lifecycle/fromEnv.ts`):
+- **Client ID:** `kiam-identity-admin` (`confidential`, `serviceAccountsEnabled: true`, standard/implicit/password/device flows off, `fullScopeAllowed: false`).
+- **Service-account roles (`service-account-kiam-identity-admin`):** `realm-management` roles **`view-users`** and **`manage-users`** only (bringing `query-users` and `query-groups`).
+- **Required backend env vars** (omitting any causes `/v1/identity/invitations` and `/v1/identity/directory/*` to answer `503 DEPENDENCY_UNAVAILABLE`):
+  ```ini
+  KIAM_ENTITLEMENTS_ISSUER=http://127.0.0.1:5184/realms/kendra
+  KIAM_IDENTITY_ADMIN_CLIENT_ID=kiam-identity-admin
+  KIAM_IDENTITY_ADMIN_CLIENT_SECRET=<client-secret-from-keycloak>
+  KIAM_PUBLIC_URL=http://localhost:5185
+  SMTP_HOST=127.0.0.1
+  SMTP_PORT=1025
+  ```
+  - For full invite *acceptance* (`GET /invitations/accept`), also configure `KIAM_INVITATION_REDIRECT_URI`, `KIAM_INVITATION_CLIENT_SECRET` (`kiam` client secret), and `KIAM_IDENTITY_AUTHZ=kiam` (with OpenFGA store/model).
+  - If inviting a brand-new email address, configure Keycloak's `kendra` realm SMTP to point at Mailpit (`host.containers.internal:1025` locally) or your SMTP relay so `accounts.sendSetupEmail(...)` succeeds; if email sending fails, KIAM rolls back the invitation and disables the newly created account.
+
+#### 3. Seeding Local Organisations, Entitlements & Active Inviter
+Before a real service invite can succeed, satisfy all 3 preconditions checked by `serviceInvitationOpsFrom`:
+
+1. **Seed org, tenant, and canonical components** (`pnpm seed:live -- --non-interactive` and `pnpm provision:app -- --all-canonical`) so `org_<ULID>`, `tenant_<ULID>`, `user_<ULID>`, and the `ComponentCatalogue` entry (e.g. `meridian`) exist.
+2. **Grant component entitlement** to the organisation & tenant via the operator CLI (`apps/backend/src/scripts/entitlements.ts`) — writes `EntitlementTenant`, `Subscription`, and `Deployment` (without this, routes return `403 COMPONENT_NOT_ENTITLED`):
+   ```bash
+   pnpm --filter @kiam/backend ops:entitlements -- grant \
+     --org org_<ULID> \
+     --component meridian \
+     --tenant tenant_<ULID> \
+     --operator user_<ULID> \
+     --apply
+   ```
+3. **Seed an active inviter (`invited_by_user_id`):**
+   - **PostgreSQL `ActorIdentity`**: row `("actorId" = 'user_<INVITER_ULID>', "status" = 'active')` (otherwise `403 INVITER_NOT_ACTIVE_MEMBER`).
+   - **Keycloak realm `kendra` user attributes**: set `kendra_user_id = user_<INVITER_ULID>`, `kendra_org_id = org_<ULID>`, and `kendra_tenant_id = tenant_<ULID>`.
+
 ---
 
 ## 5. Multi-Cloud Adaptation Reference (AWS & GCP)
