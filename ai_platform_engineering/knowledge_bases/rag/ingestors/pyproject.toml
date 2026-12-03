@@ -23,9 +23,9 @@ dependencies = [
     "python-dotenv==1.2.2",
     "redis==6.4.0",
     "requests==2.33.0",
-    "scrapy==2.16.0",
+    "scrapy==2.20.0",
     "slack-sdk==3.38.0",
-    "twisted==26.4.0",
+    "twisted==26.10.0",
 ]
 
 [project.optional-dependencies]
