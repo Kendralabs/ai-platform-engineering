@@ -1,5 +1,43 @@
 # Current Plan / Status
 
+## Status Snapshot (2026-12-22, caipe: .env.example opt-in ops-agent vars pushed; kiam: dev/main reconciliation PR opened)
+
+**caipe** — Added the `.env.example` variable blocks for the `jenkins-ci-ops-agent`,
+`kubernetes-ops-agent`, and `observability-ops-agent` profiles (already wired into
+`docker-compose.yaml`/`docker-compose.dev.yaml`/`dynamic_agents` config.yaml since the
+2026-11-28 snapshot below, but never documented in `.env.example`). First draft used wrong/
+incomplete var names (e.g. `JENKINS_URL` instead of `JENKINS_CI_OPS_JENKINS_URL`, missing the
+ARM_* and credential-exchange vars) — cross-checked against the actual `docker-compose.yaml`
+service definitions and corrected before committing. All three blocks commented out by default;
+default `COMPOSE_PROFILES` (line 13) untouched. Committed `d28e3c255`
+(`Signed-off-by: Alpesh Doshi <a@kendralabs.com>`, user-provided) and pushed to `origin main`
+(`97f0e1ed8..d28e3c255`).
+
+**kiam** (`~/Software/kiam/kiam`) — Completed the `dev`↔`main` reconciliation (27 conflicted
+files) requested earlier this session: combined main's KIAM #94 kendra_* claims model +
+`authorizeExchangeCaller` org/ownership checks with dev's KIAM-562 DPoP trusted-actor governance
+in `obo.routes.ts`; adopted main's stricter organisation-binding in `secrets.routes.ts`/
+`vault.routes.ts`; kept dev's Phase 0/1 auth fix in `auth.routes.ts`; merged FGA relations added
+independently by each side in `kiamAuthorizationModel.ts`; adopted main's rewritten
+`moveWorkspace` saga in `TenancyService.ts` (dropping dev's `data_domain:` FGA tuple write — no
+consumer or model definition found, flagged for reviewer, not reintroduced); additive realm
+client/user merges + two pre-existing dev-branch test gaps fixed alongside
+(`identity-admin-client`/`idp-admin-client`/`kacp-client` missing `korchestrator`). Verified
+`prisma generate` + `tsc --noEmit` clean (zero new errors vs. plain `dev`). No DCO sign-off
+needed per user (KIAM repo, not caipe). Committed `497e5af4`, pushed `reconcile/dev-with-main`,
+opened **PR #131** (`Kendralabs/KIAM`, `reconcile/dev-with-main` -> `dev`) rather than pushing
+directly to `dev`, given the auth/vault/delegation/FGA surface area.
+
+### Outstanding
+- **KIAM PR #131**: needs the real backend test suite run (not just typecheck) and manual
+  exercise of the OBO token-exchange path (both the trusted-service-actor and kendra_* claims
+  branches) before merge. Reviewer sign-off needed on the dropped `data_domain:` FGA tuple in
+  `TenancyService.ts`.
+- SigNoz/Azure monitoring plan (`~/.claude/plans/glistening-cooking-aho.md`) — still has its own
+  outstanding items (confirm `otel-agent-dev` removal push in `infra`; SigNoz Azure one-click
+  integration login) untouched this round.
+- Everything carried over from the 2026-12-03 snapshot immediately below, unchanged.
+
 ## Status Snapshot (2026-12-03, caipe: remaining high-severity Dependabot batch fixed; committed, not pushed)
 
 **Context**: continuing the Dependabot remediation after the critical round (`6ad61a488`, pushed)
